@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portfolio Tracker · Aandelen + Crypto + AI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    .card { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+    .card:hover { transform: translateY(-2px); }
+    .positive { color: #10b981; }
+    .negative { color: #ef4444; }
+    .ai-bubble { background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); }
+    .spinner { border: 3px solid #e5e7eb; border-top: 3px solid #3b82f6; border-radius: 50%; width: 24px; height: 24px; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .toast { animation: slideIn 0.3s ease; }
+    @keyframes slideIn { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .badge-crypto { background: #f59e0b22; color: #fbbf24; border: 1px solid #f59e0b44; }
+    .badge-stock { background: #3b82f622; color: #60a5fa; border: 1px solid #3b82f644; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <!-- Header -->
+  <header class="bg-slate-900/80 backdrop-blur border-b border-slate-800 sticky top-0 z-40">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-violet-600 flex items-center justify-center">
+          <i class="fas fa-chart-pie text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold tracking-tight">Portfolio Tracker</h1>
+          <p class="text-xs text-slate-400">Aandelen · Crypto · Multi-valuta · AI Advies</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnRefresh" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm flex items-center gap-2 transition">
+          <i class="fas fa-sync-alt"></i> <span class="hidden sm:inline">Vernieuwen</span>
+        </button>
+        <button id="btnAi" class="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-sm flex items-center gap-2 transition font-medium">
+          <i class="fas fa-robot"></i> <span class="hidden sm:inline">AI Advies</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+    <!-- Summary cards -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="card bg-slate-900 rounded-2xl p-4 border border-slate-800">
+        <p class="text-xs text-slate-400 mb-1">Totaal geïnvesteerd</p>
+        <p id="totalInvested" class="text-xl font-bold">€ 0,00</p>
+        <p class="text-[10px] text-slate-500 mt-0.5">alles omgerekend naar EUR</p>
+      </div>
+      <div class="card bg-slate-900 rounded-2xl p-4 border border-slate-800">
+        <p class="text-xs text-slate-400 mb-1">Huidige waarde</p>
+        <p id="totalValue" class="text-xl font-bold">€ 0,00</p>
+      </div>
+      <div class="card bg-slate-900 rounded-2xl p-4 border border-slate-800">
+        <p class="text-xs text-slate-400 mb-1">Winst / Verlies</p>
+        <p id="totalPL" class="text-xl font-bold">€ 0,00</p>
+        <p id="totalPLPct" class="text-sm mt-0.5">0,00%</p>
+      </div>
+      <div class="card bg-slate-900 rounded-2xl p-4 border border-slate-800">
+        <p class="text-xs text-slate-400 mb-1">Posities</p>
+        <p id="stockCount" class="text-xl font-bold">0</p>
+        <p id="fxInfo" class="text-[10px] text-slate-500 mt-0.5">FX: laden...</p>
+      </div>
+    </section>
+
+    <!-- Add form + Charts row -->
+    <div class="grid lg:grid-cols-3 gap-6">
+      <!-- Add form -->
+      <div class="lg:col-span-1 bg-slate-900 rounded-2xl p-5 border border-slate-800">
+        <h2 class="font-semibold mb-4 flex items-center gap-2">
+          <i class="fas fa-plus-circle text-blue-400"></i> Positie toevoegen
+        </h2>
+        <form id="addForm" class="space-y-3">
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Ticker / Symbol *</label>
+            <input type="text" id="ticker" placeholder="AAPL · BTC-USD · ASML.AS · ETH-USD" required
+              class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 uppercase" />
+            <p class="text-[10px] text-slate-500 mt-1">
+              Aandelen: AAPL, TSLA, ASML.AS, ING.AS<br>
+              Crypto: BTC-USD, ETH-USD, SOL-USD, XRP-USD
+            </p>
+          </div>
+          <div>
+            <label class="text-xs text-slate-400 block mb-1">Naam (optioneel)</label>
+            <input type="text" id="name" placeholder="Wordt automatisch opgehaald"
+              class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs text-slate-400 block mb-1">Aankoopprijs *</label>
+              <input type="number" id="buyPrice" step="any" min="0.00000001" placeholder="150.00" required
+                class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <p class="text-[10px] text-slate-500 mt-0.5">In de valuta van het aandeel/crypto</p>
+            </div>
+            <div>
+              <label class="text-xs text-slate-400 block mb-1">Aantal *</label>
+              <input type="number" id="shares" step="any" min="0.00000001" value="1" required
+                class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          </div>
+          <button type="submit" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-medium py-2.5 rounded-xl transition flex items-center justify-center gap-2">
+            <i class="fas fa-plus"></i> Toevoegen
+          </button>
+        </form>
+      </div>
+
+      <!-- Charts -->
+      <div class="lg:col-span-2 grid sm:grid-cols-2 gap-4">
+        <div class="bg-slate-900 rounded-2xl p-4 border border-slate-800">
+          <h3 class="text-sm font-medium text-slate-300 mb-3">Verdeling (EUR-waarde)</h3>
+          <div class="h-52"><canvas id="pieChart"></canvas></div>
+        </div>
+        <div class="bg-slate-900 rounded-2xl p-4 border border-slate-800">
+          <h3 class="text-sm font-medium text-slate-300 mb-3">Rendement per positie (%)</h3>
+          <div class="h-52"><canvas id="barChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Historical chart -->
+    <section class="bg-slate-900 rounded-2xl border border-slate-800 p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <h2 class="font-semibold flex items-center gap-2">
+          <i class="fas fa-chart-area text-blue-400"></i> Koersgrafiek
+        </h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="chartTicker" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="">Kies een positie...</option>
+          </select>
+          <div class="flex rounded-lg overflow-hidden border border-slate-700">
+            <button data-range="1mo" class="range-btn px-3 py-1.5 text-xs bg-blue-600 text-white">1M</button>
+            <button data-range="3mo" class="range-btn px-3 py-1.5 text-xs bg-slate-800 hover:bg-slate-700">3M</button>
+            <button data-range="6mo" class="range-btn px-3 py-1.5 text-xs bg-slate-800 hover:bg-slate-700">6M</button>
+            <button data-range="1y" class="range-btn px-3 py-1.5 text-xs bg-slate-800 hover:bg-slate-700">1J</button>
+          </div>
+        </div>
+      </div>
+      <div class="h-64 relative">
+        <canvas id="lineChart"></canvas>
+        <div id="chartEmpty" class="absolute inset-0 flex items-center justify-center text-slate-500 text-sm">
+          Selecteer een ticker om de koersgeschiedenis te zien
+        </div>
+      </div>
+    </section>
+
+    <!-- Holdings table -->
+    <section class="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="font-semibold flex items-center gap-2">
+          <i class="fas fa-briefcase text-blue-400"></i> Mijn portfolio
+        </h2>
+        <span id="lastUpdate" class="text-xs text-slate-500"></span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-slate-800/50 text-slate-400 text-xs uppercase">
+            <tr>
+              <th class="text-left px-5 py-3">Positie</th>
+              <th class="text-right px-4 py-3">Aankoop</th>
+              <th class="text-right px-4 py-3">Huidig</th>
+              <th class="text-right px-4 py-3">Aantal</th>
+              <th class="text-right px-4 py-3">Waarde (EUR)</th>
+              <th class="text-right px-4 py-3">W/V (EUR)</th>
+              <th class="text-right px-5 py-3"></th>
+            </tr>
+          </thead>
+          <tbody id="holdingsBody" class="divide-y divide-slate-800"></tbody>
+        </table>
+        <div id="emptyState" class="py-16 text-center text-slate-500">
+          <i class="fas fa-inbox text-4xl mb-3 opacity-40"></i>
+          <p>Nog geen posities. Voeg aandelen of crypto toe!</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- AI Advice panel -->
+    <section id="aiPanel" class="hidden bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <h2 class="font-semibold flex items-center gap-2">
+          <i class="fas fa-robot text-blue-400"></i> AI Portfolio Advies
+        </h2>
+        <button id="closeAi" class="text-slate-400 hover:text-white"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="p-5">
+        <div id="aiLoading" class="hidden flex items-center gap-3 text-slate-400 py-8 justify-center">
+          <div class="spinner"></div>
+          <span>AI analyseert je portfolio...</span>
+        </div>
+        <div id="aiContent" class="space-y-4"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="fixed bottom-6 right-6 hidden z-50"></div>
+
+  <script>
+    // ========== State ==========
+    let portfolio = JSON.parse(localStorage.getItem('portfolio_v2') || '[]');
+    // migrate old v1 if needed
+    if (portfolio.length === 0) {
+      const old = JSON.parse(localStorage.getItem('portfolio_v1') || '[]');
+      if (old.length) {
+        portfolio = old.map(p => ({ ...p, currency: p.currency || 'EUR' }));
+        localStorage.setItem('portfolio_v2', JSON.stringify(portfolio));
+      }
+    }
+
+    let fxRates = { EUR: 1 }; // base EUR
+    let pieChart = null, barChart = null, lineChart = null;
+    let currentChartRange = '1mo';
+    let currentChartTicker = '';
+
+    // ========== Helpers ==========
+    const fmtEUR = (n, dec = 2) => new Intl.NumberFormat('nl-NL', {
+      style: 'currency', currency: 'EUR',
+      minimumFractionDigits: dec, maximumFractionDigits: dec
+    }).format(n);
+
+    const fmtNum = (n, dec = 2) => new Intl.NumberFormat('nl-NL', {
+      minimumFractionDigits: 0, maximumFractionDigits: dec
+    }).format(n);
+
+    const fmtPct = (n) => (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
+
+    const toast = (msg, type = 'info') => {
+      const el = document.getElementById('toast');
+      el.className = `fixed bottom-6 right-6 z-50 toast px-4 py-3 rounded-xl text-sm font-medium shadow-lg ${type === 'error' ? 'bg-red-600' : 'bg-emerald-600'}`;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 3200);
+    };
+
+    const isCrypto = (ticker) => {
+      const t = ticker.toUpperCase();
+      return t.includes('-USD') || t.includes('-EUR') || t.includes('-USDT') ||
+        ['BTC', 'ETH', 'SOL', 'XRP', 'ADA', 'DOGE', 'DOT', 'AVAX', 'LINK', 'MATIC'].includes(t);
+    };
+
+    // Convert any amount in given currency → EUR
+    function toEUR(amount, currency) {
+      if (!currency || currency === 'EUR') return amount;
+      const rate = fxRates[currency];
+      if (rate == null) return amount; // fallback: treat as EUR
+      // fxRates are "1 EUR = x CURRENCY"? No: we store as CURRENCY → EUR multiplier
+      return amount * rate;
+    }
+
+    // ========== FX rates (Frankfurter + fallback) ==========
+    async function loadFxRates() {
+      try {
+        // Get rates with EUR as base: 1 EUR = X foreign
+        const res = await fetch('https://api.frankfurter.dev/v1/latest?base=EUR');
+        const data = await res.json();
+        // We need foreign → EUR, so invert
+        fxRates = { EUR: 1 };
+        for (const [cur, rate] of Object.entries(data.rates || {})) {
+          fxRates[cur] = 1 / rate; // amount_in_cur * (1/rate) = EUR
+        }
+        // Also handle common ones that Frankfurter may miss
+        document.getElementById('fxInfo').textContent = `FX bijgewerkt · ${data.date || 'vandaag'}`;
+      } catch (e) {
+        console.warn('FX load failed', e);
+        // Hardcoded approximate fallbacks (will be overwritten next success)
+        fxRates = { EUR: 1, USD: 0.92, GBP: 1.17, CHF: 1.05, JPY: 0.0061 };
+        document.getElementById('fxInfo').textContent = 'FX: offline schatting';
+      }
+    }
+
+    // ========== Yahoo Finance ==========
+    async function fetchQuote(ticker) {
+      const url = `https://proxy.cors.dev/https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=1d&interval=1d`;
+      const res = await fetch(url, { credentials: 'omit' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const meta = data?.chart?.result?.[0]?.meta;
+      if (!meta || meta.regularMarketPrice == null) throw new Error('Geen prijs gevonden');
+      return {
+        price: meta.regularMarketPrice,
+        currency: meta.currency || (isCrypto(ticker) ? 'USD' : 'USD'),
+        name: meta.longName || meta.shortName || ticker,
+        prevClose: meta.chartPreviousClose || meta.previousClose
+      };
+    }
+
+    async function fetchHistory(ticker, range = '1mo') {
+      const url = `https://proxy.cors.dev/https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=${range}&interval=1d`;
+      const res = await fetch(url, { credentials: 'omit' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const result = data?.chart?.result?.[0];
+      if (!result) throw new Error('Geen data');
+      const timestamps = result.timestamp || [];
+      const closes = result.indicators?.quote?.[0]?.close || [];
+      const points = [];
+      for (let i = 0; i < timestamps.length; i++) {
+        if (closes[i] != null) {
+          points.push({
+            t: new Date(timestamps[i] * 1000),
+            price: closes[i]
+          });
+        }
+      }
+      return { points, currency: result.meta?.currency || 'USD', name: result.meta?.longName || ticker };
+    }
+
+    // ========== Portfolio ops ==========
+    function save() {
+      localStorage.setItem('portfolio_v2', JSON.stringify(portfolio));
+    }
+
+    function addStock(ticker, name, buyPrice, shares) {
+      const t = ticker.toUpperCase().trim();
+      const existing = portfolio.find(p => p.ticker === t);
+      if (existing) {
+        const totalShares = existing.shares + shares;
+        const totalCost = (existing.buyPrice * existing.shares) + (buyPrice * shares);
+        existing.buyPrice = totalCost / totalShares;
+        existing.shares = totalShares;
+        if (name) existing.name = name;
+      } else {
+        portfolio.push({
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          ticker: t,
+          name: name || t,
+          buyPrice: +buyPrice,
+          shares: +shares,
+          currentPrice: null,
+          currency: null,
+          lastUpdated: null,
+          type: isCrypto(t) ? 'crypto' : 'stock'
+        });
+      }
+      save();
+    }
+
+    function removeStock(id) {
+      portfolio = portfolio.filter(p => p.id !== id);
+      save();
+      if (currentChartTicker && !portfolio.find(p => p.ticker === currentChartTicker)) {
+        currentChartTicker = '';
+        document.getElementById('chartTicker').value = '';
+        if (lineChart) { lineChart.destroy(); lineChart = null; }
+        document.getElementById('chartEmpty').classList.remove('hidden');
+      }
+      render();
+      toast('Positie verwijderd');
+    }
+
+    // ========== Update prices ==========
+    async function updateAllPrices() {
+      if (portfolio.length === 0) return;
+      const btn = document.getElementById('btnRefresh');
+      btn.disabled = true;
+      btn.innerHTML = '<div class="spinner inline-block w-4 h-4"></div>';
+
+      await loadFxRates();
+
+      const results = await Promise.allSettled(
+        portfolio.map(async (p) => {
+          try {
+            const data = await fetchQuote(p.ticker);
+            p.currentPrice = data.price;
+            p.currency = data.currency;
+            p.name = data.name || p.name;
+            p.type = isCrypto(p.ticker) ? 'crypto' : 'stock';
+            p.lastUpdated = new Date().toISOString();
+            return true;
+          } catch (e) {
+            console.warn(p.ticker, e);
+            return false;
+          }
+        })
+      );
+      save();
+      render();
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fas fa-sync-alt"></i> <span class="hidden sm:inline">Vernieuwen</span>';
+      const ok = results.filter(r => r.status === 'fulfilled' && r.value).length;
+      toast(`${ok}/${portfolio.length} prijzen bijgewerkt`);
+    }
+
+    // ========== Render ==========
+    function render() {
+      const body = document.getElementById('holdingsBody');
+      const empty = document.getElementById('emptyState');
+      body.innerHTML = '';
+
+      let totalInvestedEUR = 0;
+      let totalValueEUR = 0;
+
+      // Update chart select
+      const sel = document.getElementById('chartTicker');
+      const prev = sel.value;
+      sel.innerHTML = '<option value="">Kies een positie...</option>';
+      portfolio.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.ticker;
+        opt.textContent = `${p.ticker} · ${p.name}`;
+        sel.appendChild(opt);
+      });
+      if (prev && portfolio.find(p => p.ticker === prev)) sel.value = prev;
+
+      if (portfolio.length === 0) {
+        empty.classList.remove('hidden');
+      } else {
+        empty.classList.add('hidden');
+        portfolio.forEach(p => {
+          const cur = p.currency || 'EUR';
+          const investedOrig = p.buyPrice * p.shares;
+          const valueOrig = (p.currentPrice ?? p.buyPrice) * p.shares;
+          const investedEUR = toEUR(investedOrig, cur);
+          const valueEUR = toEUR(valueOrig, cur);
+          const plEUR = valueEUR - investedEUR;
+          const plPct = investedEUR ? (plEUR / investedEUR) * 100 : 0;
+          totalInvestedEUR += investedEUR;
+          totalValueEUR += valueEUR;
+
+          const typeBadge = p.type === 'crypto'
+            ? '<span class="badge-crypto text-[10px] px-1.5 py-0.5 rounded-md ml-1">CRYPTO</span>'
+            : '<span class="badge-stock text-[10px] px-1.5 py-0.5 rounded-md ml-1">STOCK</span>';
+
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-800/40 cursor-pointer';
+          tr.onclick = () => {
+            document.getElementById('chartTicker').value = p.ticker;
+            loadLineChart(p.ticker, currentChartRange);
+          };
+          tr.innerHTML = `
+            <td class="px-5 py-3">
+              <div class="font-medium flex items-center">${p.ticker}${typeBadge}</div>
+              <div class="text-xs text-slate-400 truncate max-w-[160px]">${p.name}</div>
+            </td>
+            <td class="text-right px-4 py-3">
+              <div>${fmtNum(p.buyPrice, p.buyPrice < 1 ? 6 : 2)}</div>
+              <div class="text-[10px] text-slate-500">${cur}</div>
+            </td>
+            <td class="text-right px-4 py-3">
+              ${p.currentPrice != null
+                ? `<div>${fmtNum(p.currentPrice, p.currentPrice < 1 ? 6 : 2)}</div><div class="text-[10px] text-slate-500">${cur}</div>`
+                : '<span class="text-slate-500">—</span>'}
+            </td>
+            <td class="text-right px-4 py-3">${fmtNum(p.shares, p.shares < 1 ? 6 : 3)}</td>
+            <td class="text-right px-4 py-3 font-medium">${fmtEUR(valueEUR)}</td>
+            <td class="text-right px-4 py-3">
+              <div class="${plEUR >= 0 ? 'positive' : 'negative'} font-medium">${fmtEUR(plEUR)}</div>
+              <div class="text-xs ${plEUR >= 0 ? 'positive' : 'negative'}">${fmtPct(plPct)}</div>
+            </td>
+            <td class="text-right px-5 py-3" onclick="event.stopPropagation()">
+              <button onclick="removeStock('${p.id}')" class="text-slate-500 hover:text-red-400 transition" title="Verwijderen">
+                <i class="fas fa-trash-alt"></i>
+              </button>
+            </td>
+          `;
+          body.appendChild(tr);
+        });
+      }
+
+      const totalPL = totalValueEUR - totalInvestedEUR;
+      const totalPLPct = totalInvestedEUR ? (totalPL / totalInvestedEUR) * 100 : 0;
+
+      document.getElementById('totalInvested').textContent = fmtEUR(totalInvestedEUR);
+      document.getElementById('totalValue').textContent = fmtEUR(totalValueEUR);
+      const plEl = document.getElementById('totalPL');
+      plEl.textContent = fmtEUR(totalPL);
+      plEl.className = `text-xl font-bold ${totalPL >= 0 ? 'positive' : 'negative'}`;
+      const pctEl = document.getElementById('totalPLPct');
+      pctEl.textContent = fmtPct(totalPLPct);
+      pctEl.className = `text-sm mt-0.5 ${totalPL >= 0 ? 'positive' : 'negative'}`;
+      document.getElementById('stockCount').textContent = portfolio.length;
+
+      const latest = portfolio.filter(p => p.lastUpdated).map(p => new Date(p.lastUpdated)).sort((a,b)=>b-a)[0];
+      document.getElementById('lastUpdate').textContent = latest
+        ? 'Laatst bijgewerkt: ' + latest.toLocaleString('nl-NL')
+        : '';
+
+      updatePieBarCharts(totalValueEUR);
+    }
+
+    function updatePieBarCharts(totalValueEUR) {
+      const labels = portfolio.map(p => p.ticker);
+      const values = portfolio.map(p => {
+        const cur = p.currency || 'EUR';
+        return toEUR((p.currentPrice ?? p.buyPrice) * p.shares, cur);
+      });
+      const perfs = portfolio.map(p => {
+        const cur = p.currency || 'EUR';
+        const inv = toEUR(p.buyPrice * p.shares, cur);
+        const val = toEUR((p.currentPrice ?? p.buyPrice) * p.shares, cur);
+        return inv ? ((val - inv) / inv) * 100 : 0;
+      });
+
+      if (pieChart) pieChart.destroy();
+      const pieCtx = document.getElementById('pieChart').getContext('2d');
+      pieChart = new Chart(pieCtx, {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            backgroundColor: ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899','#06b6d4','#84cc16','#f97316','#14b8a6'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { color: '#94a3b8', boxWidth: 12, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const v = ctx.raw;
+                  const pct = totalValueEUR ? ((v / totalValueEUR) * 100).toFixed(1) : 0;
+                  return ` ${fmtEUR(v)} (${pct}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+
+      if (barChart) barChart.destroy();
+      const barCtx = document.getElementById('barChart').getContext('2d');
+      barChart = new Chart(barCtx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Rendement %',
+            data: perfs,
+            backgroundColor: perfs.map(v => v >= 0 ? '#10b981' : '#ef4444'),
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+            y: { ticks: { color: '#94a3b8' }, grid: { color: '#1e293b' } }
+          },
+          plugins: { legend: { display: false } }
+        }
+      });
+    }
+
+    // ========== Line chart (history) ==========
+    async function loadLineChart(ticker, range) {
+      if (!ticker) return;
+      currentChartTicker = ticker;
+      currentChartRange = range;
+      document.getElementById('chartEmpty').classList.add('hidden');
+
+      // highlight range buttons
+      document.querySelectorAll('.range-btn').forEach(b => {
+        b.classList.toggle('bg-blue-600', b.dataset.range === range);
+        b.classList.toggle('text-white', b.dataset.range === range);
+        b.classList.toggle('bg-slate-800', b.dataset.range !== range);
+      });
+
+      try {
+        const { points, currency, name } = await fetchHistory(ticker, range);
+        if (lineChart) lineChart.destroy();
+
+        const ctx = document.getElementById('lineChart').getContext('2d');
+        const prices = points.map(p => p.price);
+        const first = prices[0] || 0;
+        const last = prices[prices.length - 1] || 0;
+        const up = last >= first;
+
+        lineChart = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: points.map(p => p.t.toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' })),
+            datasets: [{
+              label: `${ticker} (${currency})`,
+              data: prices,
+              borderColor: up ? '#10b981' : '#ef4444',
+              backgroundColor: up ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)',
+              fill: true,
+              tension: 0.25,
+              pointRadius: 0,
+              pointHoverRadius: 4,
+              borderWidth: 2
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            scales: {
+              x: { ticks: { color: '#64748b', maxTicksLimit: 8 }, grid: { color: '#1e293b' } },
+              y: {
+                ticks: {
+                  color: '#94a3b8',
+                  callback: (v) => v < 1 ? v.toFixed(4) : v.toFixed(2)
+                },
+                grid: { color: '#1e293b' }
+              }
+            },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => ` ${fmtNum(ctx.raw, ctx.raw < 1 ? 6 : 2)} ${currency}`
+                }
+              }
+            }
+          }
+        });
+      } catch (e) {
+        console.error(e);
+        document.getElementById('chartEmpty').classList.remove('hidden');
+        document.getElementById('chartEmpty').textContent = 'Kon grafiek niet laden voor ' + ticker;
+        toast('Grafiek laden mislukt', 'error');
+      }
+    }
+
+    // ========== AI Advice ==========
+    function generateAiAdvice() {
+      if (portfolio.length === 0) {
+        return {
+          title: 'Lege portfolio',
+          points: ['Voeg eerst aandelen of crypto toe zodat ik iets zinnigs kan zeggen. 📈']
+        };
+      }
+
+      const items = portfolio.map(p => {
+        const cur = p.currency || 'EUR';
+        const inv = toEUR(p.buyPrice * p.shares, cur);
+        const val = toEUR((p.currentPrice ?? p.buyPrice) * p.shares, cur);
+        const pl = val - inv;
+        const pct = inv ? (pl / inv) * 100 : 0;
+        return { ...p, inv, val, pl, pct, cur };
+      });
+
+      const totalInv = items.reduce((s, i) => s + i.inv, 0);
+      const totalVal = items.reduce((s, i) => s + i.val, 0);
+      const totalPct = totalInv ? ((totalVal - totalInv) / totalInv) * 100 : 0;
+
+      const winners = [...items].filter(i => i.pct > 0).sort((a,b) => b.pct - a.pct);
+      const losers = [...items].filter(i => i.pct < 0).sort((a,b) => a.pct - b.pct);
+      const biggest = [...items].sort((a,b) => b.val - a.val)[0];
+      const concentration = biggest ? (biggest.val / totalVal) * 100 : 0;
+      const cryptoCount = items.filter(i => i.type === 'crypto').length;
+      const stockCount = items.length - cryptoCount;
+      const cryptoPct = items.filter(i => i.type === 'crypto').reduce((s,i) => s + i.val, 0) / totalVal * 100;
+
+      const points = [];
+
+      if (totalPct > 20) {
+        points.push(`🔥 Sterke prestatie! Portfolio staat op <strong>${fmtPct(totalPct)}</strong>. Overweeg winst te nemen op een deel van de winnaars.`);
+      } else if (totalPct > 5) {
+        points.push(`✅ Netjes in de plus: <strong>${fmtPct(totalPct)}</strong>. Blijf gedisciplineerd en herbalanceer af en toe.`);
+      } else if (totalPct > -5) {
+        points.push(`⚖️ Bijna break-even (${fmtPct(totalPct)}). Normaal op korte termijn – focus op de lange horizon.`);
+      } else if (totalPct > -20) {
+        points.push(`📉 Portfolio staat op <strong>${fmtPct(totalPct)}</strong>. Geen paniekverkopen. Check of je thesis nog klopt.`);
+      } else {
+        points.push(`🚨 Grote daling (${fmtPct(totalPct)}). Evalueer of de fundamentals nog kloppen of heroverweeg de posities.`);
+      }
+
+      if (concentration > 45) {
+        points.push(`⚠️ <strong>${biggest.ticker}</strong> is ${concentration.toFixed(0)}% van je portfolio. Spreiding verlaagt risico.`);
+      } else if (concentration > 30) {
+        points.push(`📊 ${biggest.ticker} weegt zwaar (${concentration.toFixed(0)}%). Dat kan, zolang het je overtuiging is.`);
+      } else {
+        points.push(`👍 Goede spreiding: grootste positie is ${concentration.toFixed(0)}% (${biggest.ticker}).`);
+      }
+
+      if (cryptoCount && stockCount) {
+        points.push(`🪙 Mix van ${stockCount} aande(e)l(en) en ${cryptoCount} crypto (${cryptoPct.toFixed(0)}% crypto). Crypto is volatieler – zorg dat het past bij je risicoprofiel.`);
+      } else if (cryptoCount && !stockCount) {
+        points.push(`🪙 Je portfolio is 100% crypto. Zeer hoog risico/volatiliteit. Overweeg een deel in stabielere activa.`);
+      }
+
+      if (winners.length) {
+        const top = winners[0];
+        points.push(`🏆 Beste: <strong>${top.ticker}</strong> (${fmtPct(top.pct)}). Laat winnaars lopen, maar herbalanceer periodiek.`);
+      }
+      if (losers.length) {
+        const bot = losers[0];
+        points.push(`🧊 Zwakste: <strong>${bot.ticker}</strong> (${fmtPct(bot.pct)}). Is dit een tijdelijke dip of structureel?`);
+      }
+
+      // Multi-currency note
+      const currencies = [...new Set(items.map(i => i.cur).filter(Boolean))];
+      if (currencies.length > 1) {
+        points.push(`💱 Je hebt posities in ${currencies.join(', ')}. Alles wordt omgerekend naar EUR – let op valutarisico.`);
+      }
+
+      if (portfolio.length < 3) {
+        points.push(`💡 Slechts ${portfolio.length} positie(s). Meer spreiding (5–10 kwaliteitsnamen of een index-ETF) is meestal verstandig.`);
+      }
+
+      points.push(`🤖 Algemeen: beleg alleen geld dat je 5+ jaar kunt missen. Dollar-cost averaging werkt voor de meeste mensen. Dit is géén financieel advies.`);
+
+      return {
+        title: totalPct >= 0 ? 'Positief beeld' : 'Voorzichtigheid geboden',
+        summary: `Totaal rendement: ${fmtPct(totalPct)} · ${portfolio.length} posities · Waarde ${fmtEUR(totalVal)}`,
+        points
+      };
+    }
+
+    function showAiAdvice() {
+      const panel = document.getElementById('aiPanel');
+      const loading = document.getElementById('aiLoading');
+      const content = document.getElementById('aiContent');
+      panel.classList.remove('hidden');
+      loading.classList.remove('hidden');
+      content.innerHTML = '';
+
+      setTimeout(() => {
+        loading.classList.add('hidden');
+        const advice = generateAiAdvice();
+        content.innerHTML = `
+          <div class="ai-bubble rounded-2xl p-4 text-white mb-4">
+            <div class="flex items-center gap-2 mb-2">
+              <i class="fas fa-robot"></i>
+              <span class="font-semibold">Grok Portfolio Coach</span>
+            </div>
+            <p class="text-sm opacity-90">${advice.summary || ''}</p>
+          </div>
+          <h3 class="font-medium text-slate-200 mb-3">${advice.title}</h3>
+          <ul class="space-y-3">
+            ${advice.points.map(p => `<li class="flex gap-3 text-sm text-slate-300"><span class="text-blue-400 mt-0.5">▸</span><span>${p}</span></li>`).join('')}
+          </ul>
+          <p class="text-xs text-slate-500 mt-6">Dit is geen financieel advies. Doe altijd eigen research of raadpleeg een adviseur.</p>
+        `;
+        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 800 + Math.random() * 500);
+    }
+
+    // ========== Events ==========
+    document.getElementById('addForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const ticker = document.getElementById('ticker').value.trim().toUpperCase();
+      const name = document.getElementById('name').value.trim();
+      const buyPrice = parseFloat(document.getElementById('buyPrice').value);
+      const shares = parseFloat(document.getElementById('shares').value);
+      if (!ticker || !buyPrice || !shares) return;
+
+      addStock(ticker, name, buyPrice, shares);
+      document.getElementById('addForm').reset();
+      document.getElementById('shares').value = 1;
+      render();
+      toast(`${ticker} toegevoegd`);
+
+      try {
+        if (Object.keys(fxRates).length < 2) await loadFxRates();
+        const data = await fetchQuote(ticker);
+        const p = portfolio.find(x => x.ticker === ticker);
+        if (p) {
+          p.currentPrice = data.price;
+          p.currency = data.currency;
+          p.name = data.name || p.name;
+          p.type = isCrypto(ticker) ? 'crypto' : 'stock';
+          p.lastUpdated = new Date().toISOString();
+          save();
+          render();
+        }
+      } catch (err) {
+        toast(`Prijs voor ${ticker} niet gevonden – check de ticker`, 'error');
+      }
+    });
+
+    document.getElementById('btnRefresh').addEventListener('click', updateAllPrices);
+    document.getElementById('btnAi').addEventListener('click', showAiAdvice);
+    document.getElementById('closeAi').addEventListener('click', () => {
+      document.getElementById('aiPanel').classList.add('hidden');
+    });
+
+    document.getElementById('chartTicker').addEventListener('change', (e) => {
+      if (e.target.value) loadLineChart(e.target.value, currentChartRange);
+    });
+
+    document.querySelectorAll('.range-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (currentChartTicker) loadLineChart(currentChartTicker, btn.dataset.range);
+        else {
+          currentChartRange = btn.dataset.range;
+          document.querySelectorAll('.range-btn').forEach(b => {
+            b.classList.toggle('bg-blue-600', b.dataset.range === currentChartRange);
+            b.classList.toggle('text-white', b.dataset.range === currentChartRange);
+            b.classList.toggle('bg-slate-800', b.dataset.range !== currentChartRange);
+          });
+        }
+      });
+    });
+
+    // Init
+    (async () => {
+      await loadFxRates();
+      render();
+      if (portfolio.length > 0) updateAllPrices();
+    })();
+  </script>
+</body>
+</html>
